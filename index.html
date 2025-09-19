@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互动留言板 | 弹幕分享</title>
+    <!-- 引入外部资源 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.1/build/qrcode.min.js"></script>
+    
+    <!-- Tailwind 配置 -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3B82F6',
+                        secondary: '#10B981',
+                        accent: '#F59E0B',
+                        dark: '#1F2937',
+                        light: '#F9FAFB'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    
+    <!-- 自定义样式 -->
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .danmaku {
+                position: absolute;
+                white-space: nowrap;
+                animation: danmaku 8s linear forwards;
+            }
+            .backdrop-blur {
+                backdrop-filter: blur(8px);
+            }
+            .text-shadow {
+                text-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            }
+            .card-hover {
+                transition: all 0.3s ease;
+            }
+            .card-hover:hover {
+                transform: translateY(-5px);
+                box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+            }
+        }
+        
+        @keyframes danmaku {
+            from {
+                transform: translateX(100vw);
+            }
+            to {
+                transform: translateX(-100%);
+            }
+        }
+        
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .animate-fade-in {
+            animation: fadeIn 0.5s ease forwards;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen font-sans">
+    <!-- 弹幕容器 -->
+    <div id="danmaku-container" class="fixed top-0 left-0 w-full h-full pointer-events-none z-10 overflow-hidden"></div>
+    
+    <!-- 页面容器 -->
+    <div class="container mx-auto px-4 py-8 max-w-6xl relative z-20">
+        <!-- 页面标题 -->
+        <header class="text-center mb-12 animate-fade-in">
+            <h1 class="text-[clamp(2rem,5vw,3.5rem)] font-bold text-dark text-shadow mb-4">
+                <i class="fa fa-comments text-primary mr-3"></i>互动留言板
+            </h1>
+            <p class="text-gray-600 text-lg max-w-2xl mx-auto">
+                留下你的想法，分享你的心情，所有留言将以弹幕形式展示
+            </p>
+        </header>
+        
+        <!-- 主要内容区 -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- 左侧：留言表单 -->
+            <div class="lg:col-span-2">
+                <div class="bg-white rounded-xl shadow-lg p-6 md:p-8 card-hover">
+                    <h2 class="text-2xl font-bold text-dark mb-6 flex items-center">
+                        <i class="fa fa-pencil-square-o text-primary mr-2"></i>写下你的留言
+                    </h2>
+                    
+                    <form id="message-form" class="space-y-4">
+                        <div>
+                            <label for="name" class="block text-sm font-medium text-gray-700 mb-1">昵称</label>
+                            <input type="text" id="name" name="name" 
+                                class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary transition-all outline-none"
+                                placeholder="请输入你的昵称" required>
+                        </div>
+                        
+                        <div>
+                            <label for="message" class="block text-sm font-medium text-gray-700 mb-1">留言内容</label>
+                            <textarea id="message" name="message" rows="4" 
+                                class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-primary transition-all outline-none resize-none"
+                                placeholder="分享你的想法..." required maxlength="100"></textarea>
+                            <p class="text-xs text-gray-500 mt-1" id="char-count">0/100 字符</p>
+                        </div>
+                        
+                        <button type="submit" 
+                            class="w-full bg-primary hover:bg-primary/90 text-white font-medium py-3 px-4 rounded-lg transition-all flex items-center justify-center">
+                            <i class="fa fa-paper-plane mr-2"></i>发送留言
+                        </button>
+                    </form>
+                    
+                    <!-- 留言统计 -->
+                    <div class="mt-6 pt-6 border-t border-gray-200">
+                        <div class="flex items-center justify-center bg-blue-50 rounded-lg p-4">
+                            <i class="fa fa-bar-chart text-2xl text-primary mr-3"></i>
+                            <div>
+                                <p class="text-sm text-gray-600">累计留言数</p>
+                                <p class="text-3xl font-bold text-dark" id="message-count">0</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 最新留言 -->
+                <div class="mt-8 bg-white rounded-xl shadow-lg p-6 md:p-8 card-hover">
+                    <h2 class="text-2xl font-bold text-dark mb-6 flex items-center">
+                        <i class="fa fa-history text-primary mr-2"></i>最新留言
+                    </h2>
+                    
+                    <div id="latest-messages" class="space-y-4 max-h-80 overflow-y-auto pr-2">
+                        <!-- 最新留言将在这里显示 -->
+                        <p class="text-gray-500 text-center italic">还没有留言，快来成为第一个留言的人吧！</p>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 右侧：二维码和说明 -->
+            <div class="space-y-8">
+                <!-- 二维码卡片 -->
+                <div class="bg-white rounded-xl shadow-lg p-6 md:p-8 text-center card-hover">
+                    <h2 class="text-xl font-bold text-dark mb-4">手机扫码留言</h2>
+                    <div class="bg-amber-50 text-amber-800 text-sm p-3 rounded-lg mb-4">
+                        <i class="fa fa-info-circle mr-1"></i> 微信扫描后若无法打开，请点击右上角菜单选择"在浏览器中打开"
+                    </div>
+                    
+                    <div class="bg-white p-4 rounded-lg inline-block shadow-md" id="qrcode-container">
+                        <!-- 二维码将在这里生成 -->
+                    </div>
+                    
+                    <div class="mt-4">
+                        <p class="text-xs text-gray-500 mb-2">本页面链接:</p>
+                        <div class="flex items-center">
+                            <input type="text" id="page-url" value="" readonly 
+                                class="flex-1 text-xs bg-gray-100 px-3 py-2 rounded-l-lg border border-gray-200 focus:outline-none" />
+                            <button id="copy-url-btn" 
+                                class="bg-primary text-white text-xs px-3 py-2 rounded-r-lg hover:bg-primary/90 transition-colors">
+                                <i class="fa fa-copy"></i> 复制
+                            </button>
+                        </div>
+                        <p id="copy-success" class="text-xs text-green-500 mt-1 hidden">链接已复制！</p>
+                    </div>
+                </div>
+                
+                <!-- 功能说明 -->
+                <div class="bg-white rounded-xl shadow-lg p-6 md:p-8 card-hover">
+                    <h2 class="text-xl font-bold text-dark mb-4 flex items-center">
+                        <i class="fa fa-info-circle text-primary mr-2"></i>功能说明
+                    </h2>
+                    
+                    <ul class="space-y-3 text-gray-600">
+                        <li class="flex items-start">
+                            <i class="fa fa-check-circle text-secondary mt-1 mr-2"></i>
+                            <span>所有留言将以弹幕形式在页面顶部滚动展示</span>
+                        </li>
+                        <li class="flex items-start">
+                            <i class="fa fa-check-circle text-secondary mt-1 mr-2"></i>
+                            <span>扫描二维码可在手机上参与留言互动</span>
+                        </li>
+                        <li class="flex items-start">
+                            <i class="fa fa-check-circle text-secondary mt-1 mr-2"></i>
+                            <span>页面会实时显示累计留言数量</span>
+                        </li>
+                        <li class="flex items-start">
+                            <i class="fa fa-check-circle text-secondary mt-1 mr-2"></i>
+                            <span>所有留言会保存在本地，刷新页面不会丢失</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 页脚 -->
+        <footer class="mt-16 text-center text-gray-500 text-sm py-6 border-t border-gray-200">
+            <p>© 2023 互动留言板 | 弹幕分享平台</p>
+        </footer>
+    </div>
+    
+    <!-- 成功提示 -->
+    <div id="success-toast" class="fixed bottom-6 right-6 bg-secondary text-white px-6 py-3 rounded-lg shadow-lg transform translate-y-20 opacity-0 transition-all duration-300 flex items-center z-50">
+        <i class="fa fa-check-circle mr-2"></i>
+        <span>留言发送成功！</span>
+    </div>
+    
+    <script>
+        // DOM 元素
+        const messageForm = document.getElementById('message-form');
+        const nameInput = document.getElementById('name');
+        const messageInput = document.getElementById('message');
+        const charCount = document.getElementById('char-count');
+        const messageCountEl = document.getElementById('message-count');
+        const latestMessagesEl = document.getElementById('latest-messages');
+        const danmakuContainer = document.getElementById('danmaku-container');
+        const successToast = document.getElementById('success-toast');
+        const pageUrlEl = document.getElementById('page-url');
+        const copyUrlBtn = document.getElementById('copy-url-btn');
+        const copySuccess = document.getElementById('copy-success');
+        
+        // 初始化页面URL显示
+        const currentUrl = window.location.href;
+        pageUrlEl.value = currentUrl;
+        
+        // 生成二维码
+        QRCode.toCanvas(currentUrl, {
+            width: 200,
+            margin: 1,
+            color: {
+                dark: '#3B82F6',
+                light: '#ffffff'
+            }
+        }, (error, canvas) => {
+            if (error) console.error(error);
+            document.getElementById('qrcode-container').appendChild(canvas);
+        });
+        
+        // 复制链接功能
+        copyUrlBtn.addEventListener('click', () => {
+            pageUrlEl.select();
+            document.execCommand('copy');
+            
+            // 显示复制成功提示
+            copySuccess.classList.remove('hidden');
+            setTimeout(() => {
+                copySuccess.classList.add('hidden');
+            }, 2000);
+        });
+        
+        // 字符计数
+        messageInput.addEventListener('input', () => {
+            const length = messageInput.value.length;
+            charCount.textContent = `${length}/100 字符`;
+            
+            // 当接近最大长度时改变颜色
+            if (length > 90) {
+                charCount.classList.add('text-amber-500');
+            } else {
+                charCount.classList.remove('text-amber-500');
+            }
+            
+            if (length === 100) {
+                charCount.classList.add('text-red-500');
+            } else {
+                charCount.classList.remove('text-red-500');
+            }
+        });
+        
+        // 从本地存储获取留言
+        function getMessages() {
+            const messages = localStorage.getItem('messages');
+            return messages ? JSON.parse(messages) : [];
+        }
+        
+        // 保存留言到本地存储
+        function saveMessage(name, content) {
+            const messages = getMessages();
+            const newMessage = {
+                id: Date.now(),
+                name,
+                content,
+                timestamp: new Date().toISOString()
+            };
+            
+            messages.push(newMessage);
+            localStorage.setItem('messages', JSON.stringify(messages));
+            return newMessage;
+        }
+        
+        // 更新留言计数
+        function updateMessageCount() {
+            const count = getMessages().length;
+            messageCountEl.textContent = count;
+        }
+        
+        // 显示最新留言
+        function displayLatestMessages() {
+            const messages = getMessages();
+            latestMessagesEl.innerHTML = '';
+            
+            if (messages.length === 0) {
+                latestMessagesEl.innerHTML = '<p class="text-gray-500 text-center italic">还没有留言，快来成为第一个留言的人吧！</p>';
+                return;
+            }
+            
+            // 只显示最近的10条留言
+            const recentMessages = messages.slice(-10).reverse();
+            
+            recentMessages.forEach(msg => {
+                const messageEl = document.createElement('div');
+                messageEl.className = 'p-4 bg-gray-50 rounded-lg border border-gray-100 animate-fade-in';
+                
+                const date = new Date(msg.timestamp);
+                const formattedDate = `${date.getMonth() + 1}月${date.getDate()}日 ${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`;
+                
+                messageEl.innerHTML = `
+                    <div class="flex justify-between items-start mb-1">
+                        <span class="font-semibold text-dark">${escapeHtml(msg.name)}</span>
+                        <span class="text-xs text-gray-500">${formattedDate}</span>
+                    </div>
+                    <p class="text-gray-700">${escapeHtml(msg.content)}</p>
+                `;
+                
+                latestMessagesEl.appendChild(messageEl);
+            });
+        }
+        
+        // 创建弹幕
+        function createDanmaku(message) {
+            const danmaku = document.createElement('div');
+            danmaku.className = 'danmaku';
+            
+            // 随机颜色
+            const colors = ['text-primary', 'text-secondary', 'text-accent', 'text-purple-500', 'text-pink-500', 'text-emerald-500', 'text-amber-500'];
+            const randomColor = colors[Math.floor(Math.random() * colors.length)];
+            
+            // 随机字体大小
+            const sizes = ['text-sm', 'text-base', 'text-lg', 'text-xl'];
+            const randomSize = sizes[Math.floor(Math.random() * sizes.length)];
+            
+            // 随机垂直位置
+            const topPosition = Math.floor(Math.random() * 80) + 10; // 10% - 90%
+            
+            danmaku.classList.add(randomColor, randomSize);
+            danmaku.style.top = `${topPosition}%`;
+            danmaku.style.opacity = (Math.random() * 0.5) + 0.5; // 0.5 - 1.0 透明度
+            danmaku.innerHTML = `<span class="font-medium">${escapeHtml(message.name)}:</span> ${escapeHtml(message.content)}`;
+            
+            danmakuContainer.appendChild(danmaku);
+            
+            // 动画结束后移除元素
+            setTimeout(() => {
+                danmaku.remove();
+            }, 8000);
+        }
+        
+        // 显示所有弹幕
+        function showAllDanmakus() {
+            const messages = getMessages();
+            // 随机显示一些历史留言作为弹幕
+            const randomMessages = messages.sort(() => 0.5 - Math.random()).slice(0, Math.min(10, messages.length));
+            
+            randomMessages.forEach((msg, index) => {
+                // 错开时间显示
+                setTimeout(() => {
+                    createDanmaku(msg);
+                }, index * 1000);
+            });
+        }
+        
+        // 显示成功提示
+        function showSuccessToast() {
+            successToast.classList.remove('translate-y-20', 'opacity-0');
+            successToast.classList.add('translate-y-0', 'opacity-100');
+            
+            setTimeout(() => {
+                successToast.classList.remove('translate-y-0', 'opacity-100');
+                successToast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+        
+        // HTML转义，防止XSS攻击
+        function escapeHtml(text) {
+            return text
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+        
+        // 表单提交处理
+        messageForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            
+            const name = nameInput.value.trim();
+            const message = messageInput.value.trim();
+            
+            if (name && message) {
+                const newMessage = saveMessage(name, message);
+                
+                // 更新UI
+                updateMessageCount();
+                displayLatestMessages();
+                createDanmaku(newMessage);
+                
+                // 重置表单
+                messageForm.reset();
+                charCount.textContent = '0/100 字符';
+                
+                // 显示成功提示
+                showSuccessToast();
+            }
+        });
+        
+        // 定时发送随机弹幕
+        function startDanmakuInterval() {
+            setInterval(() => {
+                const messages = getMessages();
+                if (messages.length > 0) {
+                    const randomMessage = messages[Math.floor(Math.random() * messages.length)];
+                    createDanmaku(randomMessage);
+                }
+            }, 3000);
+        }
+        
+        // 初始化
+        function init() {
+            updateMessageCount();
+            displayLatestMessages();
+            showAllDanmakus();
+            startDanmakuInterval();
+        }
+        
+        // 页面加载完成后初始化
+        window.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
